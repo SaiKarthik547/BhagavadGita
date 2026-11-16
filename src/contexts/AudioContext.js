@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Howl, Howler } from 'howler';
 
 const AudioContext = createContext();
@@ -10,6 +11,8 @@ export const useAudio = () => {
 };
 
 export const AudioProvider = ({ children }) => {
+  const location = useLocation();
+
   // Audio states
   const [isBackgroundPlaying, setIsBackgroundPlaying] = useState(false);
   const [isMeditationPlaying, setIsMeditationPlaying] = useState(false);
@@ -17,17 +20,38 @@ export const AudioProvider = ({ children }) => {
   const [meditationDuration, setMeditationDuration] = useState(10); // minutes
   const [timeRemaining, setTimeRemaining] = useState(0);
   
-  // Add effect to log when timeRemaining changes
-  useEffect(() => {
-    console.log("AudioContext: timeRemaining state updated to:", timeRemaining);
-  }, [timeRemaining]);
-  
   // Audio refs
   const backgroundMusicRef = useRef(null);
   const meditationAudioRef = useRef(null);
   const chantsAudioRef = useRef(null);
   const timerIntervalRef = useRef(null);
   const userInteractedRef = useRef(false); // Track if user has interacted
+
+  // Safe audio play helpers that never crash if play() doesn't return a Promise (Howler returns soundId number)
+  const safePlayHowler = useCallback((howlRef) => {
+    if (!howlRef || !howlRef.current) return;
+    try {
+      const res = howlRef.current.play();
+      if (res && typeof res.then === 'function') {
+        res.catch(err => console.log("Howler play prevented:", err));
+      }
+    } catch (err) {
+      console.log("Howler play error:", err);
+    }
+  }, []);
+
+  const safePlayHtml5 = useCallback((elementId) => {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    try {
+      const res = el.play();
+      if (res && typeof res.then === 'function') {
+        res.catch(err => console.log(`HTML5 ${elementId} play prevented:`, err));
+      }
+    } catch (err) {
+      console.log(`HTML5 ${elementId} play error:`, err);
+    }
+  }, []);
 
   // Pre-load audio files to eliminate delay
   useEffect(() => {
@@ -171,7 +195,11 @@ export const AudioProvider = ({ children }) => {
     console.log("stopMeditation called");
     // Stop the meditation audio
     if (meditationAudioRef.current) {
-      meditationAudioRef.current.stop();
+      try {
+        meditationAudioRef.current.stop();
+      } catch (e) {
+        console.log("Error stopping meditation audio:", e);
+      }
     }
     
     // Clear any existing timer
@@ -184,26 +212,16 @@ export const AudioProvider = ({ children }) => {
     setIsMeditationPlaying(false);
     setTimeRemaining(0); // Reset time remaining to 0
     
-    // Resume background music if we're not on meditation or chants pages
+    // Resume background music only if it was playing and we're not on meditation/chants
     const currentPath = window.location.pathname;
     const isMeditationPage = currentPath.includes('/meditation');
     const isChantsPage = currentPath.includes('/chants');
     
-    if (!isMeditationPage && !isChantsPage && userInteractedRef.current) {
-      // Resume Howler.js background music
-      if (backgroundMusicRef.current) {
-        backgroundMusicRef.current.play().catch(e => console.log("Background music play failed:", e));
-        setIsBackgroundPlaying(true);
-      }
-      
-      // Resume HTML5 background music
-      const bgMusic = document.getElementById('bgMusic');
-      if (bgMusic) {
-        bgMusic.muted = false;
-        bgMusic.play().catch(e => console.log("Background music play failed:", e));
-      }
+    if (!isMeditationPage && !isChantsPage && userInteractedRef.current && isBackgroundPlaying) {
+      safePlayHowler(backgroundMusicRef);
+      safePlayHtml5('bgMusic');
     }
-  }, []);
+  }, [isBackgroundPlaying, safePlayHowler, safePlayHtml5]);
 
   // Start meditation - COMPLETELY NEW SIMPLIFIED IMPLEMENTATION
   const startMeditation = useCallback((duration) => {
@@ -218,11 +236,10 @@ export const AudioProvider = ({ children }) => {
     // Use the passed duration or fallback to meditationDuration
     const actualDuration = duration !== undefined ? duration : meditationDuration;
     
-    // Pause all background music first
+    // Pause all background music physically first
     if (backgroundMusicRef.current) {
       backgroundMusicRef.current.pause();
       backgroundMusicRef.current.stop();
-      setIsBackgroundPlaying(false);
     }
     
     const bgMusic = document.getElementById('bgMusic');
@@ -283,8 +300,6 @@ export const AudioProvider = ({ children }) => {
     timerIntervalRef.current = setInterval(() => {
       const now = Date.now();
       const remaining = Math.max(0, Math.floor((endTime - now) / 1000));
-      
-      console.log("Timer tick - time remaining:", remaining);
       setTimeRemaining(remaining);
       
       // When timer reaches zero, stop everything
@@ -296,139 +311,69 @@ export const AudioProvider = ({ children }) => {
         }
         // Stop meditation
         if (meditationAudioRef.current) {
-          meditationAudioRef.current.stop();
+          try {
+            meditationAudioRef.current.stop();
+          } catch (e) {}
         }
         setIsMeditationPlaying(false);
         setTimeRemaining(0);
         
-        // Resume background music
+        // Resume background music only if it was playing previously
         const currentPath = window.location.pathname;
         const isMeditationPage = currentPath.includes('/meditation');
         const isChantsPage = currentPath.includes('/chants');
         
-        if (!isMeditationPage && !isChantsPage && userInteractedRef.current) {
-          if (backgroundMusicRef.current) {
-            backgroundMusicRef.current.play().catch(e => console.log("Background music play failed:", e));
-            setIsBackgroundPlaying(true);
-          }
-          
-          const bgMusic = document.getElementById('bgMusic');
-          if (bgMusic) {
-            bgMusic.muted = false;
-            bgMusic.play().catch(e => console.log("Background music play failed:", e));
-          }
+        if (!isMeditationPage && !isChantsPage && userInteractedRef.current && isBackgroundPlaying) {
+          safePlayHowler(backgroundMusicRef);
+          safePlayHtml5('bgMusic');
         }
       }
     }, 1000);
-  }, [meditationDuration]);
+  }, [meditationDuration, isBackgroundPlaying, safePlayHowler, safePlayHtml5]);
  
-  // Fixed toggle for background music using ternary operator
+  // Toggle for background music
   const toggleBackgroundMusic = useCallback(() => {
-    // Early return if no background music reference
-    if (!backgroundMusicRef.current) {
-      console.log("No background music reference found");
-      return;
-    }
+    userInteractedRef.current = true;
     
-    // Only proceed if user has interacted
-    if (!userInteractedRef.current) {
-      console.log("Cannot toggle background music - user has not interacted with the document");
-      return;
-    }
-    
-    console.log("Toggling background music, currently playing:", isBackgroundPlaying);
-    
-    // Using object mapping instead of if-else
-    const actions = {
-      playing: () => {
-        console.log("Pausing background music");
+    if (isBackgroundPlaying) {
+      // Turn OFF
+      setIsBackgroundPlaying(false);
+      if (backgroundMusicRef.current) {
         backgroundMusicRef.current.pause();
         backgroundMusicRef.current.stop();
-        setIsBackgroundPlaying(false);
-        
-        // Also mute HTML5 background music
-        const bgMusic = document.getElementById('bgMusic');
-        if (bgMusic) {
-          bgMusic.muted = true;
-        }
-      },
-      stopped: () => {
-        // Only play if no other audio is playing
-        if (!isMeditationPlaying && !isChantsPlaying) {
-          console.log("Playing background music");
-          // Reset playback position to start for consistent experience
-          backgroundMusicRef.current.stop();
-          
-          // Try to play the audio with proper error handling
-          try {
-            const playPromise = backgroundMusicRef.current.play();
-            if (playPromise && typeof playPromise.then === 'function') {
-              playPromise
-                .then(() => {
-                  console.log("Background music play successful");
-                  setIsBackgroundPlaying(true);
-                })
-                .catch((error) => {
-                  console.error("Background music play failed:", error);
-                  // Try again with a small delay
-                  setTimeout(() => {
-                    try {
-                      backgroundMusicRef.current.play();
-                      console.log("Background music play retry successful");
-                      setIsBackgroundPlaying(true);
-                    } catch (retryError) {
-                      console.error("Background music play retry failed:", retryError);
-                    }
-                  }, 100);
-                });
-              } else {
-                console.log("Background music play command sent");
-                setIsBackgroundPlaying(true);
-              }
-            } catch (error) {
-              console.error("Background music play error:", error);
-              // Try again with a small delay
-              setTimeout(() => {
-                try {
-                  backgroundMusicRef.current.play();
-                  console.log("Background music play retry successful");
-                  setIsBackgroundPlaying(true);
-                } catch (retryError) {
-                  console.error("Background music play retry failed:", retryError);
-                }
-              }, 100);
-            }
-            
-            // Also unmute HTML5 background music
-            const bgMusic = document.getElementById('bgMusic');
-            if (bgMusic) {
-              bgMusic.muted = false;
-              // Try to play the HTML5 audio as well
-              try {
-                bgMusic.play().catch(e => console.log("HTML5 background music play failed:", e));
-              } catch (error) {
-                console.error("HTML5 background music play error:", error);
-              }
-            }
-          } else {
-            console.log("Not playing background music - meditation or chants are playing");
-          }
-        }
-      };
-    
-    // Execute the appropriate action
-    const actionType = isBackgroundPlaying ? 'playing' : 'stopped';
-    actions[actionType]();
-  }, [isBackgroundPlaying, isMeditationPlaying, isChantsPlaying]);
+      }
+      const bgMusic = document.getElementById('bgMusic');
+      if (bgMusic) {
+        bgMusic.pause();
+        bgMusic.currentTime = 0;
+        bgMusic.muted = true;
+      }
+    } else {
+      // Turn ON
+      setIsBackgroundPlaying(true);
+      const currentPath = window.location.pathname;
+      const isMeditation = currentPath.includes('/meditation');
+      const isChants = currentPath.includes('/chants');
+      
+      // Only physically start playback if not on meditation or chants
+      if (!isMeditation && !isChants && !isMeditationPlaying && !isChantsPlaying) {
+        safePlayHowler(backgroundMusicRef);
+        safePlayHtml5('bgMusic');
+      }
+    }
+  }, [isBackgroundPlaying, isMeditationPlaying, isChantsPlaying, safePlayHowler, safePlayHtml5]);
 
   // Stop chants
   const stopChants = useCallback(() => {
     console.log("stopChants called, current isChantsPlaying:", isChantsPlaying);
     // Stop the audio using logical AND
     if (chantsAudioRef.current) {
-      chantsAudioRef.current.stop();
-      // Reset the audio position to the beginning
-      chantsAudioRef.current.seek(0);
+      try {
+        chantsAudioRef.current.stop();
+        chantsAudioRef.current.seek(0);
+      } catch (e) {
+        console.log("Error stopping chants audio:", e);
+      }
       console.log("Chants audio stopped");
     }
     
@@ -436,42 +381,16 @@ export const AudioProvider = ({ children }) => {
     setIsChantsPlaying(false);
     console.log("isChantsPlaying state set to false");
     
-    // Using object mapping for path checking and actions
-    const pathActions = {
-      meditation: () => {}, // Do nothing on meditation page
-      chants: () => {}, // Do nothing on chants page
-      other: () => {
-        // Resume background music on other pages using logical AND
-        if (backgroundMusicRef.current && userInteractedRef.current) {
-          backgroundMusicRef.current.play().catch(e => console.log("Background music play failed:", e));
-          setIsBackgroundPlaying(true);
-        }
-        // Resume HTML5 background music
-        const bgMusic = document.getElementById('bgMusic');
-        if (bgMusic && userInteractedRef.current) {
-          console.log("Resuming HTML5 background music on other page");
-          bgMusic.muted = false; // Unmute when resuming
-          // Try to play the HTML5 audio as well
-          try {
-            bgMusic.play().catch(e => console.log("HTML5 background music play failed:", e));
-          } catch (error) {
-            console.error("HTML5 background music play error:", error);
-          }
-        }
-      }
-    };
-    
-    // Determine current path type
+    // Resume background music only if it was playing previously
     const currentPath = window.location.pathname;
-    const pathType = currentPath.includes('/meditation') 
-      ? 'meditation' 
-      : currentPath.includes('/chants') 
-        ? 'chants' 
-        : 'other';
+    const isMeditationPage = currentPath.includes('/meditation');
+    const isChantsPage = currentPath.includes('/chants');
     
-    // Execute corresponding action
-    pathActions[pathType]();
-  }, [isChantsPlaying]);
+    if (!isMeditationPage && !isChantsPage && userInteractedRef.current && isBackgroundPlaying) {
+      safePlayHowler(backgroundMusicRef);
+      safePlayHtml5('bgMusic');
+    }
+  }, [isChantsPlaying, isBackgroundPlaying, safePlayHowler, safePlayHtml5]);
 
   // Start chants - IMMEDIATE start
   const startChants = useCallback(() => {
@@ -493,10 +412,8 @@ export const AudioProvider = ({ children }) => {
     }
     
     if (backgroundMusicRef.current) {
-      console.log("Pausing Howler.js background music");
       backgroundMusicRef.current.pause();
-      backgroundMusicRef.current.stop(); // Also stop the Howler.js instance
-      setIsBackgroundPlaying(false);
+      backgroundMusicRef.current.stop(); // Stop the Howler.js instance
     }
     
     // Also pause any meditation audio that might be playing
@@ -594,132 +511,76 @@ export const AudioProvider = ({ children }) => {
     }
   }, [isChantsPlaying]);
 
-  // Handle route changes to manage background music
+  // Handle route changes directly via React Router location to manage all audio
   useEffect(() => {
-    console.log("Setting up route change listener");
-    const handleRouteChange = () => {
-      const currentPath = window.location.pathname;
-      console.log("Route changed to:", currentPath);
-      
-      // Using object mapping for route-based actions
-      const routeActions = {
-        meditation: () => {
-          // Stop background music on meditation page
-          if (backgroundMusicRef.current) {
-            console.log("Stopping background music on meditation page");
-            backgroundMusicRef.current.pause();
-            backgroundMusicRef.current.stop();
-            setIsBackgroundPlaying(false);
-          }
-          // Stop HTML5 background music
-          const bgMusic = document.getElementById('bgMusic');
-          if (bgMusic) {
-            console.log("Stopping HTML5 background music on meditation page");
-            bgMusic.pause();
-            bgMusic.currentTime = 0;
-            bgMusic.muted = true;
-          }
-        },
-        chants: () => {
-          // Stop background music on chants page
-          if (backgroundMusicRef.current) {
-            console.log("Stopping background music on chants page");
-            backgroundMusicRef.current.pause();
-            backgroundMusicRef.current.stop();
-            setIsBackgroundPlaying(false);
-          }
-          // Stop HTML5 background music
-          const bgMusic = document.getElementById('bgMusic');
-          if (bgMusic) {
-            console.log("Stopping HTML5 background music on chants page");
-            bgMusic.pause();
-            bgMusic.currentTime = 0;
-            bgMusic.muted = true;
-          }
-        },
-        other: () => {
-          // Resume background music on other pages if no other audio is playing
-          if (!isMeditationPlaying && !isChantsPlaying && backgroundMusicRef.current && userInteractedRef.current) {
-            console.log("Resuming background music on other page");
-            
-            // Try to play the audio with proper error handling
-            try {
-              const playPromise = backgroundMusicRef.current.play();
-              if (playPromise && typeof playPromise.then === 'function') {
-                playPromise
-                  .then(() => {
-                    console.log("Background music play successful");
-                    setIsBackgroundPlaying(true);
-                  })
-                  .catch((error) => {
-                    console.error("Background music play failed:", error);
-                  });
-              } else {
-                console.log("Background music play command sent");
-                setIsBackgroundPlaying(true);
-              }
-            } catch (error) {
-              console.error("Background music play error:", error);
-            }
-          }
-          // Resume HTML5 background music on other pages
-          const bgMusic = document.getElementById('bgMusic');
-          if (bgMusic && !isMeditationPlaying && !isChantsPlaying && userInteractedRef.current) {
-            console.log("Resuming HTML5 background music on other page");
-            bgMusic.muted = false;
-            // Try to play the HTML5 audio as well
-            try {
-              bgMusic.play().catch(e => console.log("HTML5 background music play failed:", e));
-            } catch (error) {
-              console.error("HTML5 background music play error:", error);
-            }
-          }
+    const currentPath = location.pathname;
+    const isMeditation = currentPath.includes('/meditation');
+    const isChants = currentPath.includes('/chants');
+    
+    console.log("React Router route changed to:", currentPath);
+
+    // If navigated away from meditation page, immediately stop meditation & reset timer
+    if (!isMeditation) {
+      if (meditationAudioRef.current) {
+        try {
+          meditationAudioRef.current.stop();
+        } catch (e) {
+          console.log("Error stopping meditation audio on route change:", e);
         }
-      };
-      
-      // Determine route type
-      const routeType = currentPath.includes('/meditation') 
-        ? 'meditation' 
-        : currentPath.includes('/chants') 
-          ? 'chants' 
-          : 'other';
-      
-      console.log("Executing route action for:", routeType);
-      // Execute corresponding action
-      routeActions[routeType]();
-    };
-    
-    // Add event listener for route changes
-    window.addEventListener('popstate', handleRouteChange);
-    
-    // Also check on initial load
-    handleRouteChange();
-    
-    // Cleanup on unmount
-    return () => {
-      console.log("Cleaning up route change listener");
-      window.removeEventListener('popstate', handleRouteChange);
-      // Using logical AND instead of if statement
-      if (backgroundMusicRef.current) backgroundMusicRef.current.pause();
-      // DO NOT clear the timer interval here - it should continue running during meditation
-      // The timer will be cleared when stopMeditation is called
-    };
-  }, [isMeditationPlaying, isChantsPlaying]);
-  
-  // Add effect to log when isMeditationPlaying changes
-  useEffect(() => {
-    console.log("AudioContext: isMeditationPlaying changed to:", isMeditationPlaying);
-  }, [isMeditationPlaying]);
-  
-  // Add effect to log when isChantsPlaying changes
-  useEffect(() => {
-    console.log("AudioContext: isChantsPlaying changed to:", isChantsPlaying);
-  }, [isChantsPlaying]);
-  
-  // Add effect to log when isBackgroundPlaying changes
-  useEffect(() => {
-    console.log("AudioContext: isBackgroundPlaying changed to:", isBackgroundPlaying);
-  }, [isBackgroundPlaying]);
+      }
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
+      setIsMeditationPlaying(false);
+      setTimeRemaining(0);
+    } else {
+      // On meditation page, pause background music physically
+      if (backgroundMusicRef.current) {
+        try {
+          backgroundMusicRef.current.pause();
+          backgroundMusicRef.current.stop();
+        } catch (e) {}
+      }
+      const bgMusic = document.getElementById('bgMusic');
+      if (bgMusic) {
+        bgMusic.pause();
+        bgMusic.currentTime = 0;
+        bgMusic.muted = true;
+      }
+    }
+
+    // If navigated away from chants page, immediately stop chants
+    if (!isChants) {
+      if (chantsAudioRef.current) {
+        try {
+          chantsAudioRef.current.stop();
+          chantsAudioRef.current.seek(0);
+        } catch (e) {}
+      }
+      setIsChantsPlaying(false);
+    } else {
+      // On chants page, pause background music physically
+      if (backgroundMusicRef.current) {
+        try {
+          backgroundMusicRef.current.pause();
+          backgroundMusicRef.current.stop();
+        } catch (e) {}
+      }
+      const bgMusic = document.getElementById('bgMusic');
+      if (bgMusic) {
+        bgMusic.pause();
+        bgMusic.currentTime = 0;
+        bgMusic.muted = true;
+      }
+    }
+
+    // Resume background music on other pages only if user has it enabled
+    if (!isMeditation && !isChants && isBackgroundPlaying) {
+      safePlayHowler(backgroundMusicRef);
+      safePlayHtml5('bgMusic');
+    }
+  }, [location.pathname, isBackgroundPlaying, safePlayHowler, safePlayHtml5]);
   
   // Text-to-speech function - COMPLETELY REMOVED as per user request
   const speakText = useCallback(() => {

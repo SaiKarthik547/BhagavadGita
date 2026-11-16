@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import podcastData from '../data/podcastdata.js';
@@ -119,58 +119,78 @@ const PodcastDetailsPage = () => {
     return (emotion || 'neutral');
   }, []);
 
-  // Function to update character type based on speaker and dialogue index
-  const updateCharacterType = useCallback((speaker, index) => {
+  // Function to resolve character type based on speaker and dialogue index
+  const resolveCharacterType = useCallback((speaker, index) => {
     if (isArjunaSpeaker(speaker)) {
-      setCharacterType('arjuna');
+      return 'arjuna';
     } else if (isKrishnaSpeaker(speaker)) {
       // Special handling for Chapter 11
       if (chapterId === '11') {
-        // For dialogues 32-46 (0-indexed would be 31-45), use vishwaroopam
-        // Extract dialogue number from the text (it's at the end like || 32 ||)
-        const currentDialogue = dialogues[index];
-        if (currentDialogue && currentDialogue.text) {
-          const dialogueNumberMatch = currentDialogue.text.match(/\|\| (\d+) \|\|$/);
+        const currentDlg = dialogues[index];
+        if (currentDlg && currentDlg.text) {
+          const dialogueNumberMatch = currentDlg.text.match(/\|\| (\d+) \|\|$/);
           if (dialogueNumberMatch) {
             const dialogueNumber = parseInt(dialogueNumberMatch[1]);
             if (dialogueNumber >= 32 && dialogueNumber <= 46) {
-              setCharacterType('vishwaroopam');
-              return;
+              return 'vishwaroopam';
             }
           }
         }
-        // Also check by index as fallback
         if (index >= 31 && index <= 45) {
-          setCharacterType('vishwaroopam');
+          return 'vishwaroopam';
         } else {
-          setCharacterType('krishna');
+          return 'krishna';
         }
       } else {
-        setCharacterType('krishna');
+        return 'krishna';
       }
     } else if (isSanjayaSpeaker(speaker)) {
-      setCharacterType('sanjaya');
+      return 'sanjaya';
     } else if (isDhritarashtraSpeaker(speaker)) {
-      setCharacterType('dhritarashtra');
+      return 'dhritarashtra';
     } else if (isDuryodhanaSpeaker(speaker)) {
-      setCharacterType('duryodhana');
+      return 'duryodhana';
     } else {
-      setCharacterType('krishna'); // Default to Krishna
+      return 'krishna';
     }
   }, [chapterId, dialogues, isArjunaSpeaker, isKrishnaSpeaker, isSanjayaSpeaker, isDhritarashtraSpeaker, isDuryodhanaSpeaker]);
 
-  // Initialize the first dialogue
+  const updateCharacterType = useCallback((speaker, index) => {
+    setCharacterType(resolveCharacterType(speaker, index));
+  }, [resolveCharacterType]);
+
+  const prevChapterIdRef = useRef(null);
+  const prevLanguageRef = useRef(null);
+  const currentDialogueIndexRef = useRef(currentDialogueIndex);
+  currentDialogueIndexRef.current = currentDialogueIndex;
+
+  // Initialize dialogue on chapter load, and retain dialogue index on language switch
   useEffect(() => {
     if (dialogues.length > 0) {
-      const firstDialogue = dialogues[0];
-      setCurrentText(firstDialogue.text);
-      
-      // Determine character type based on speaker
-      const speaker = firstDialogue.speaker;
-      updateCharacterType(speaker, 0);
-      setCurrentDialogueIndex(0);
+      const isChapterChanged = prevChapterIdRef.current !== chapterId;
+      const isLanguageChanged = prevLanguageRef.current !== language;
+
+      if (isChapterChanged) {
+        prevChapterIdRef.current = chapterId;
+        prevLanguageRef.current = language;
+        const activeDialogue = dialogues[0];
+        setCurrentDialogueIndex(0);
+        if (activeDialogue) {
+          setCurrentText(activeDialogue.text);
+          updateCharacterType(activeDialogue.speaker, 0);
+        }
+      } else if (isLanguageChanged) {
+        prevLanguageRef.current = language;
+        const targetIndex = Math.min(currentDialogueIndexRef.current, dialogues.length - 1);
+        const activeDialogue = dialogues[targetIndex];
+        setCurrentDialogueIndex(targetIndex);
+        if (activeDialogue) {
+          setCurrentText(activeDialogue.text);
+          updateCharacterType(activeDialogue.speaker, targetIndex);
+        }
+      }
     }
-  }, [dialogues, chapterId, updateCharacterType]); // Added updateCharacterType to dependency array
+  }, [dialogues, chapterId, language, updateCharacterType]);
   
   // Get current dialogue for emotion display
   const currentDialogue = useMemo(() => dialogues[currentDialogueIndex] || {}, [dialogues, currentDialogueIndex]);
@@ -198,7 +218,8 @@ const PodcastDetailsPage = () => {
 
   // Function to get the correct image based on character type
   const getCharacterImage = () => {
-    switch (characterType) {
+    const activeType = characterType || resolveCharacterType(currentDialogue.speaker, currentDialogueIndex);
+    switch (activeType) {
       case 'arjuna':
         return arjunaImage;
       case 'krishna':
@@ -218,7 +239,8 @@ const PodcastDetailsPage = () => {
 
   // Function to get the alt text based on character type
   const getCharacterAltText = () => {
-    switch (characterType) {
+    const activeType = characterType || resolveCharacterType(currentDialogue.speaker, currentDialogueIndex);
+    switch (activeType) {
       case 'arjuna':
         return 'Arjuna';
       case 'krishna':

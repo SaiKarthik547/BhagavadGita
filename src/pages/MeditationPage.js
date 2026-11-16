@@ -18,31 +18,18 @@ const MeditationPage = () => {
     timeRemaining
   } = useAudio();
   
-  // Log timeRemaining for debugging
-  useEffect(() => {
-    console.log("MeditationPage: Time remaining updated:", timeRemaining);
-    console.log("MeditationPage: Is meditation playing:", isMeditationPlaying);
-  }, [timeRemaining, isMeditationPlaying]);
-  
-  // Log whenever the component renders
-  console.log("MeditationPage rendering with timeRemaining:", timeRemaining, "isMeditationPlaying:", isMeditationPlaying);
-  
-  // Add effect to log when duration changes
-  useEffect(() => {
-    console.log("MeditationPage: Duration changed to:", duration);
-  }, [duration]);
-  
   const { t, language } = useLanguage();
 
   // Stop background music when component mounts
   useEffect(() => {
-    document.getElementById('bgMusic') && document.getElementById('bgMusic').pause();
+    const bgMusic = document.getElementById('bgMusic');
+    if (bgMusic) bgMusic.pause();
 
-    // Cleanup when leaving - using logical AND instead of if statement
+    // Cleanup when leaving page - always ensure meditation audio and timer stop
     return () => {
-      if (isMeditationPlaying) stopMeditation();
+      stopMeditation();
     };
-  }, [isMeditationPlaying, stopMeditation]);
+  }, [stopMeditation]);
 
   // Detect meditation completion and show popup
   useEffect(() => {

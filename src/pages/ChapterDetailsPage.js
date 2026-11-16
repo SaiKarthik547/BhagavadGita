@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import arjunaImage from '../assets/images/arjuna.png';
@@ -371,6 +371,42 @@ const ChapterDetailsPage = () => {
       setCharacterType('krishna');
     }
   }, [chapterId, conversations]);
+
+  const prevChapterIdRef = useRef(null);
+  const prevLanguageRef = useRef(null);
+  const currentConversationIndexRef = useRef(currentConversationIndex);
+  currentConversationIndexRef.current = currentConversationIndex;
+  const showCharacterRef = useRef(showCharacter);
+  showCharacterRef.current = showCharacter;
+
+  // Retain dialogue position on language switch; reset to start when chapter changes
+  useEffect(() => {
+    if (!conversations || conversations.length === 0) return;
+
+    const isChapterChanged = prevChapterIdRef.current !== chapterId;
+    const isLanguageChanged = prevLanguageRef.current !== language;
+
+    if (isChapterChanged) {
+      prevChapterIdRef.current = chapterId;
+      prevLanguageRef.current = language;
+      setCurrentConversationIndex(0);
+      setCurrentText('');
+      setShowCharacter(false);
+      setShowText(false);
+      setCharacterType('');
+    } else if (isLanguageChanged) {
+      prevLanguageRef.current = language;
+      if (showCharacterRef.current) {
+        const targetIndex = Math.min(currentConversationIndexRef.current, conversations.length - 1);
+        const activeConv = conversations[targetIndex];
+        if (activeConv) {
+          setCurrentConversationIndex(targetIndex);
+          setCurrentText(activeConv.text);
+          updateCharacterType(activeConv.speaker, targetIndex);
+        }
+      }
+    }
+  }, [chapterId, language, conversations, updateCharacterType]);
 
   // Function to get the correct image based on character type
   const getCharacterImage = () => {

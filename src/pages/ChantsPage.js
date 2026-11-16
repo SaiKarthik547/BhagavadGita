@@ -26,19 +26,11 @@ const ChantsPage = () => {
       bgMusic.muted = true; // Mute to ensure no sound
     }
     
-    // Cleanup when leaving using if statement
+    // Cleanup when leaving page - always stop chants audio cleanly
     return () => {
-      // Unmute background music when leaving
-      const bgMusic = document.getElementById('bgMusic');
-      if (bgMusic) {
-        bgMusic.muted = false;
-      }
-      
-      if (isChantsPlaying) {
-        stopChants();
-      }
+      stopChants();
     };
-  }, [isChantsPlaying, stopChants]);
+  }, [stopChants]);
 
   // Handle start/stop chanting button click - INSTANT start
   const handleToggleChanting = useCallback((e) => {
