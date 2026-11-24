@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/static/css/main.4d75f654.css",
-    "main.js": "/static/js/main.b519ef6d.js",
+    "main.js": "/static/js/main.69b3dfe2.js",
     "static/media/home.jpeg": "/static/media/home.9ab9b75d2adad24b0bde.jpeg",
     "static/media/vishwaroopam.png": "/static/media/vishwaroopam.abf1145172a09a6f087f.png",
     "static/media/meditation.png": "/static/media/meditation.4489944adecca54c0971.png",
@@ -21,10 +21,10 @@
     "static/media/inter-latin-wght-normal.woff2": "/static/media/inter-latin-wght-normal.4f2981d82860061bca3e.woff2",
     "index.html": "/index.html",
     "main.4d75f654.css.map": "/static/css/main.4d75f654.css.map",
-    "main.b519ef6d.js.map": "/static/js/main.b519ef6d.js.map"
+    "main.69b3dfe2.js.map": "/static/js/main.69b3dfe2.js.map"
   },
   "entrypoints": [
     "static/css/main.4d75f654.css",
-    "static/js/main.b519ef6d.js"
+    "static/js/main.69b3dfe2.js"
   ]
 }

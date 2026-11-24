@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useMemo, useState } from 'react';
+import React, { useEffect, useCallback, useMemo, useState, useRef } from 'react';
 import { FaPlay, FaStop } from 'react-icons/fa';
 import { useAudio } from '../contexts/AudioContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -16,6 +16,9 @@ const ChantsPage = () => {
   const [showMeaningPopup, setShowMeaningPopup] = useState(false);
   const [showStotraPicker, setShowStotraPicker] = useState(false);
 
+  const stopChantsRef = useRef(stopChants);
+  stopChantsRef.current = stopChants;
+
   // Stop background music when component mounts
   useEffect(() => {
     // Make sure background music is completely stopped on this page
@@ -28,9 +31,9 @@ const ChantsPage = () => {
     
     // Cleanup when leaving page - always stop chants audio cleanly
     return () => {
-      stopChants();
+      stopChantsRef.current();
     };
-  }, [stopChants]);
+  }, []);
 
   // Handle start/stop chanting button click - INSTANT start
   const handleToggleChanting = useCallback((e) => {

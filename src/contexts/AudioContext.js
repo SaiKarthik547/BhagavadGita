@@ -197,6 +197,7 @@ export const AudioProvider = ({ children }) => {
     if (meditationAudioRef.current) {
       try {
         meditationAudioRef.current.stop();
+        meditationAudioRef.current.seek(0);
       } catch (e) {
         console.log("Error stopping meditation audio:", e);
       }
@@ -211,27 +212,12 @@ export const AudioProvider = ({ children }) => {
     // Reset all timer-related state
     setIsMeditationPlaying(false);
     setTimeRemaining(0); // Reset time remaining to 0
-    
-    // Resume background music only if it was playing and we're not on meditation/chants
-    const currentPath = window.location.pathname;
-    const isMeditationPage = currentPath.includes('/meditation');
-    const isChantsPage = currentPath.includes('/chants');
-    
-    if (!isMeditationPage && !isChantsPage && userInteractedRef.current && isBackgroundPlaying) {
-      safePlayHowler(backgroundMusicRef);
-      safePlayHtml5('bgMusic');
-    }
-  }, [isBackgroundPlaying, safePlayHowler, safePlayHtml5]);
+  }, []);
 
   // Start meditation - COMPLETELY NEW SIMPLIFIED IMPLEMENTATION
   const startMeditation = useCallback((duration) => {
     console.log("Starting meditation with duration:", duration);
-    
-    // Only proceed if user has interacted
-    if (!userInteractedRef.current) {
-      console.log("Cannot start meditation - user has not interacted with the document");
-      return;
-    }
+    userInteractedRef.current = true;
     
     // Use the passed duration or fallback to meditationDuration
     const actualDuration = duration !== undefined ? duration : meditationDuration;
@@ -249,32 +235,13 @@ export const AudioProvider = ({ children }) => {
       bgMusic.muted = true;
     }
     
-    // Stop any existing meditation audio
-    if (meditationAudioRef.current) {
-      meditationAudioRef.current.stop();
-    }
-    
-    // Start the meditation audio with proper error handling
+    // Start the meditation audio INSTANTLY
     if (meditationAudioRef.current) {
       try {
-        const playPromise = meditationAudioRef.current.play();
-        // Check if play returns a promise
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise.catch(e => {
-            console.error("Meditation audio play failed:", e);
-            // Retry once after a small delay
-            setTimeout(() => {
-              const retryPromise = meditationAudioRef.current.play();
-              if (retryPromise && typeof retryPromise.then === 'function') {
-                retryPromise.catch(e2 => {
-                  console.error("Meditation audio play retry failed:", e2);
-                });
-              }
-            }, 100);
-          });
-        } else {
-          console.log("Meditation audio play command sent");
-        }
+        meditationAudioRef.current.stop();
+        meditationAudioRef.current.seek(0);
+        meditationAudioRef.current.mute(false);
+        safePlayHowler(meditationAudioRef);
       } catch (error) {
         console.error("Meditation audio play error:", error);
       }
@@ -365,8 +332,7 @@ export const AudioProvider = ({ children }) => {
 
   // Stop chants
   const stopChants = useCallback(() => {
-    console.log("stopChants called, current isChantsPlaying:", isChantsPlaying);
-    // Stop the audio using logical AND
+    console.log("stopChants called");
     if (chantsAudioRef.current) {
       try {
         chantsAudioRef.current.stop();
@@ -377,139 +343,46 @@ export const AudioProvider = ({ children }) => {
       console.log("Chants audio stopped");
     }
     
-    // Set state after stopping audio
     setIsChantsPlaying(false);
-    console.log("isChantsPlaying state set to false");
-    
-    // Resume background music only if it was playing previously
-    const currentPath = window.location.pathname;
-    const isMeditationPage = currentPath.includes('/meditation');
-    const isChantsPage = currentPath.includes('/chants');
-    
-    if (!isMeditationPage && !isChantsPage && userInteractedRef.current && isBackgroundPlaying) {
-      safePlayHowler(backgroundMusicRef);
-      safePlayHtml5('bgMusic');
-    }
-  }, [isChantsPlaying, isBackgroundPlaying, safePlayHowler, safePlayHtml5]);
+  }, []);
 
   // Start chants - IMMEDIATE start
   const startChants = useCallback(() => {
-    console.log("startChants called, current isChantsPlaying:", isChantsPlaying);
-    
-    // Only proceed if user has interacted
-    if (!userInteractedRef.current) {
-      console.log("Cannot start chants - user has not interacted with the document");
-      return;
-    }
+    console.log("startChants called");
+    userInteractedRef.current = true;
     
     // Stop all background music (HTML5 and Howler.js)
     const bgMusic = document.getElementById('bgMusic');
     if (bgMusic) {
-      console.log("Stopping HTML5 background music");
       bgMusic.pause();
       bgMusic.currentTime = 0;
-      bgMusic.muted = true; // Mute to ensure no sound
+      bgMusic.muted = true;
     }
     
     if (backgroundMusicRef.current) {
       backgroundMusicRef.current.pause();
-      backgroundMusicRef.current.stop(); // Stop the Howler.js instance
+      backgroundMusicRef.current.stop();
     }
     
     // Also pause any meditation audio that might be playing
     if (meditationAudioRef.current) {
-      console.log("Pausing meditation audio");
       meditationAudioRef.current.pause();
-      meditationAudioRef.current.stop(); // Also stop the meditation audio
+      meditationAudioRef.current.stop();
     }
     
-    // Start the chants audio INSTANTLY with proper error handling
+    // Start the chants audio INSTANTLY
     if (chantsAudioRef.current) {
-      console.log("Stopping chants audio");
-      chantsAudioRef.current.stop();
-      // Reset the audio position to the beginning
-      chantsAudioRef.current.seek(0);
-      // Make sure it's unmuted when starting
-      chantsAudioRef.current.mute(false);
-      console.log("Playing chants audio");
-      console.log("Chants audio source:", chantsAudioRef.current._src); // Debug: log the source
-      
-      // Try to play the audio - ensure it's called directly within user interaction
       try {
-        // Play the audio and handle the promise properly
-        const playPromise = chantsAudioRef.current.play();
-        
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise
-            .then(() => {
-              console.log("Chants audio play successful");
-              setIsChantsPlaying(true); // Set state only after successful play
-              console.log("isChantsPlaying state set to true");
-            })
-            .catch((error) => {
-              console.error("Chants audio play failed:", error);
-              setIsChantsPlaying(false); // Ensure state is correct on failure
-              console.log("isChantsPlaying state set to false due to error");
-              
-              // Retry once after a small delay
-              setTimeout(() => {
-                const retryPromise = chantsAudioRef.current.play();
-                if (retryPromise && typeof retryPromise.then === 'function') {
-                  retryPromise.then(() => {
-                    console.log("Chants audio play retry successful");
-                    setIsChantsPlaying(true);
-                    console.log("isChantsPlaying state set to true after retry");
-                  }).catch((retryError) => {
-                    console.error("Chants audio play retry failed:", retryError);
-                    setIsChantsPlaying(false);
-                    console.log("isChantsPlaying state set to false after retry failure");
-                  });
-                }
-              }, 100);
-            });
-        } else {
-          // If no promise is returned, set state immediately
-          console.log("Chants audio play command sent");
-          setIsChantsPlaying(true);
-          console.log("isChantsPlaying state set to true");
-        }
+        chantsAudioRef.current.stop();
+        chantsAudioRef.current.seek(0);
+        chantsAudioRef.current.mute(false);
+        safePlayHowler(chantsAudioRef);
       } catch (error) {
         console.error("Chants audio play error:", error);
-        setIsChantsPlaying(false); // Ensure state is correct on failure
-        console.log("isChantsPlaying state set to false due to error");
-        
-        // Retry once after a small delay
-        setTimeout(() => {
-          try {
-            const retryPromise = chantsAudioRef.current.play();
-            if (retryPromise && typeof retryPromise.then === 'function') {
-              retryPromise.then(() => {
-                console.log("Chants audio play retry successful");
-                setIsChantsPlaying(true);
-                console.log("isChantsPlaying state set to true after retry");
-              }).catch((retryError) => {
-                console.error("Chants audio play retry failed:", retryError);
-                setIsChantsPlaying(false);
-                console.log("isChantsPlaying state set to false after retry failure");
-              });
-            } else {
-              console.log("Chants audio play retry command sent");
-              setIsChantsPlaying(true);
-              console.log("isChantsPlaying state set to true after retry");
-            }
-          } catch (retryError) {
-            console.error("Chants audio play retry failed:", retryError);
-            setIsChantsPlaying(false);
-            console.log("isChantsPlaying state set to false after retry failure");
-          }
-        }, 100);
       }
-    } else {
-      console.error("Chants audio reference is null");
-      setIsChantsPlaying(false); // Ensure state is correct on failure
-      console.log("isChantsPlaying state set to false due to null reference");
+      setIsChantsPlaying(true);
     }
-  }, [isChantsPlaying]);
+  }, [safePlayHowler]);
 
   // Handle route changes directly via React Router location to manage all audio
   useEffect(() => {

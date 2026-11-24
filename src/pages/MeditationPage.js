@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { FaPlay, FaStop } from 'react-icons/fa';
 import { useAudio } from '../contexts/AudioContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -10,14 +10,17 @@ const MeditationPage = () => {
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [showCompletionPopup, setShowCompletionPopup] = useState(false);
   const [meditationStarted, setMeditationStarted] = useState(false);
-  
-  const { 
-    startMeditation, 
+
+  const {
+    startMeditation,
     stopMeditation,
     isMeditationPlaying,
     timeRemaining
   } = useAudio();
-  
+
+  const stopMeditationRef = useRef(stopMeditation);
+  stopMeditationRef.current = stopMeditation;
+
   const { t, language } = useLanguage();
 
   // Stop background music when component mounts
@@ -27,9 +30,9 @@ const MeditationPage = () => {
 
     // Cleanup when leaving page - always ensure meditation audio and timer stop
     return () => {
-      stopMeditation();
+      stopMeditationRef.current();
     };
-  }, [stopMeditation]);
+  }, []);
 
   // Detect meditation completion and show popup
   useEffect(() => {
@@ -43,14 +46,14 @@ const MeditationPage = () => {
 
   // Duration options with translations - using useMemo
   const durationOptions = useMemo(() => [5, 10, 15, 20, 30], []);
-  
+
   // Using object mapping for language-based labels
   const durationLabelMap = useMemo(() => ({
     'en': 'minutes',
     'hi': 'मिनट',
     'te': 'నిమిషాలు'
   }), []);
-  
+
   const durationLabel = durationLabelMap[language] || durationLabelMap['en'];
 
   // Handle start meditation button click - INSTANT start
@@ -107,24 +110,24 @@ const MeditationPage = () => {
       <div className="circular-timer-container">
         <svg width="220" height="220" viewBox="0 0 220 220">
           {/* Background circle */}
-          <circle 
-            cx="110" 
-            cy="110" 
-            r="100" 
-            fill="none" 
-            stroke="rgba(30, 136, 229, 0.2)" 
+          <circle
+            cx="110"
+            cy="110"
+            r="100"
+            fill="none"
+            stroke="rgba(30, 136, 229, 0.2)"
             strokeWidth="10"
           />
           {/* Animated progress circle */}
-          <circle 
-            cx="110" 
-            cy="110" 
-            r="100" 
-            fill="none" 
-            stroke="rgba(30, 136, 229, 0.8)" 
-            strokeWidth="10" 
-            strokeLinecap="round" 
-            strokeDasharray="628.3" 
+          <circle
+            cx="110"
+            cy="110"
+            r="100"
+            fill="none"
+            stroke="rgba(30, 136, 229, 0.8)"
+            strokeWidth="10"
+            strokeLinecap="round"
+            strokeDasharray="628.3"
             strokeDashoffset={calculateStrokeDashOffset}
             transform="rotate(-90, 110, 110)"
             className={`progress-circle ${isMeditationPlaying ? 'animating' : ''}`}
@@ -132,12 +135,12 @@ const MeditationPage = () => {
         </svg>
         {/* OM symbol with animations */}
         <div className={`om-symbol ${isMeditationPlaying ? 'active' : ''}`}>
-          <img 
-            src="/icons/om.png" 
-            alt="Om Symbol" 
-            width="140" 
+          <img
+            src="/icons/om.png"
+            alt="Om Symbol"
+            width="140"
             height="140"
-            style={{ 
+            style={{
               filter: 'drop-shadow(0px 0px 20px rgba(255, 215, 0, 1))',
               opacity: '1',
               display: 'block',
@@ -187,9 +190,9 @@ const MeditationPage = () => {
               <div className="timer-display">
                 <AnimatedOmTimer />
               </div>
-              
+
               <div className="meditation-controls">
-                <button 
+                <button
                   className="stop-meditation-btn ancient-meditation-btn"
                   onClick={handleStopMeditation}
                 >
@@ -219,7 +222,7 @@ const MeditationPage = () => {
                     {t('custom') || 'Custom'}
                   </button>
                 </div>
-                
+
                 {showCustomInput && (
                   <div className="custom-duration-input">
                     <input
@@ -237,16 +240,16 @@ const MeditationPage = () => {
                     </button>
                   </div>
                 )}
-                
+
                 <div className="selected-duration ancient-selected-text">
                   <span className="ancient-bullet">✦</span>
                   {t('selectedDuration') || 'Selected Duration'}: <strong>{duration} {durationLabel}</strong>
                   <span className="ancient-bullet">✦</span>
                 </div>
               </div>
-              
+
               <div className="meditation-controls">
-                <button 
+                <button
                   className="start-meditation-btn ancient-meditation-btn"
                   onClick={handleStartMeditation}
                 >
@@ -272,7 +275,7 @@ const MeditationPage = () => {
         <div className="floating-petal petal-5"></div>
         <div className="floating-petal petal-6"></div>
       </div>
-      
+
       <div className="meditation-container">
         {/* Minimal Authentic Royal Scroll Header for Title & Subtitle */}
         <div className="meditation-header meditation-royal-header-scroll">
